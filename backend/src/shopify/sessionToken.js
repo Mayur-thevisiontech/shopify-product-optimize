@@ -237,7 +237,9 @@ export function createTokenExchangeClient({
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
-      if (!granted.includes("read_products")) {
+      const hasReadProducts =
+        granted.includes("read_products") || granted.includes("write_products");
+      if (!hasReadProducts) {
         throw new AppError(
           403,
           "MISSING_SCOPE",

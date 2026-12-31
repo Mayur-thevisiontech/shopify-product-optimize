@@ -12,11 +12,27 @@ async function requestJson(path, options = {}, timeoutMs = 15000) {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
+    const authHeaders = {};
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.shopify?.idToken === 'function'
+    ) {
+      try {
+        const token = await window.shopify.idToken();
+        if (token) {
+          authHeaders.Authorization = `Bearer ${token}`;
+        }
+      } catch {
+        // Ignore when running outside an active Shopify Admin App Bridge session
+      }
+    }
+
     const response = await fetch(`${API_BASE}${path}`, {
       ...options,
       headers: {
         Accept: 'application/json',
         ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...authHeaders,
         ...(options.headers || {}),
       },
       signal: controller.signal,

@@ -180,18 +180,59 @@ export function createProductCatalogService({
   // Service-local clone keeps mock PATCH updates isolated from module defaults
   const localMockProducts = mockProducts.map(cloneProduct);
 
-  let client = shopifyClient;
-  if (mode === "shopify" && !client) {
-    client = createShopifyGraphqlClient(config.shopify);
+  // Per-store { client, adminAccessToken, cache } map so one service instance
+  // can safely serve multiple Shopify stores with isolated caches.
+  const storeStates = new Map();
+
+  if (mode === "shopify" && (shopifyClient || config.singleStoreConfigured)) {
+    storeStates.set("__default__", {
+      client: shopifyClient || createShopifyGraphqlClient(config.shopify),
+      adminAccessToken: config.shopify?.adminAccessToken || "",
+      cache: {
+        products: null,
+        fetchedAtMs: 0,
+        generatedAt: null,
+      },
+    });
   }
 
-  let cache = {
-    products: null,
-    fetchedAtMs: 0,
-    generatedAt: null,
-  };
+  function getStoreState(storeContext = null) {
+    if (storeContext?.storeDomain && storeContext?.adminAccessToken) {
+      const key = String(storeContext.storeDomain).trim().toLowerCase();
+      const existing = storeStates.get(key);
+      if (existing && existing.adminAccessToken === storeContext.adminAccessToken) {
+        return existing;
+      }
+      const nextState = {
+        client: createShopifyGraphqlClient({
+          ...config.shopify,
+          storeDomain: key,
+          adminAccessToken: storeContext.adminAccessToken,
+        }),
+        adminAccessToken: storeContext.adminAccessToken,
+        cache: existing?.cache || {
+          products: null,
+          fetchedAtMs: 0,
+          generatedAt: null,
+        },
+      };
+      storeStates.set(key, nextState);
+      return nextState;
+    }
 
-  async function loadProducts({ refresh = false } = {}) {
+    const fallback = storeStates.get("__default__");
+    if (fallback) {
+      return fallback;
+    }
+
+    throw new AppError(
+      401,
+      "UNAUTHORIZED",
+      "Shopify session token is required. Open OptiProduct from Shopify Admin."
+    );
+  }
+
+  async function loadProducts({ refresh = false, storeContext = null } = {}) {
     if (mode === "mock") {
       return {
         source: "mock",
@@ -200,24 +241,25 @@ export function createProductCatalogService({
       };
     }
 
+    const state = getStoreState(storeContext);
     const nowMs = nowFn().getTime();
     const isCacheFresh =
       !refresh &&
-      cache.products !== null &&
+      state.cache.products !== null &&
       cacheTtlMs > 0 &&
-      nowMs - cache.fetchedAtMs < cacheTtlMs;
+      nowMs - state.cache.fetchedAtMs < cacheTtlMs;
 
     if (isCacheFresh) {
       return {
         source: "shopify",
-        generatedAt: cache.generatedAt,
-        products: cache.products,
+        generatedAt: state.cache.generatedAt,
+        products: state.cache.products,
       };
     }
 
-    const products = await client.fetchProducts();
+    const products = await state.client.fetchProducts();
     const generatedAt = nowFn().toISOString();
-    cache = {
+    state.cache = {
       products,
       fetchedAtMs: nowMs,
       generatedAt,
@@ -232,9 +274,13 @@ export function createProductCatalogService({
 
   /**
    * Returns granted scopes and whether product/file writes are permitted.
-   * @param {{refresh?: boolean, allowFallback?: boolean}} [options]
+   * @param {{refresh?: boolean, allowFallback?: boolean, storeContext?: object|null}} [options]
    */
-  async function getAccessInfo({ refresh = false, allowFallback = false } = {}) {
+  async function getAccessInfo({
+    refresh = false,
+    allowFallback = false,
+    storeContext = null,
+  } = {}) {
     if (mode === "mock") {
       return {
         grantedScopes: [...MOCK_GRANTED_SCOPES],
@@ -243,7 +289,8 @@ export function createProductCatalogService({
       };
     }
 
-    if (typeof client?.fetchAccessScopes !== "function") {
+    const state = getStoreState(storeContext);
+    if (typeof state.client?.fetchAccessScopes !== "function") {
       return {
         grantedScopes: [],
         canWriteProducts: false,
@@ -252,7 +299,7 @@ export function createProductCatalogService({
     }
 
     try {
-      const grantedScopes = await client.fetchAccessScopes({ refresh });
+      const grantedScopes = await state.client.fetchAccessScopes({ refresh });
       return {
         grantedScopes,
         canWriteProducts: grantedScopes.includes("write_products"),
@@ -272,14 +319,26 @@ export function createProductCatalogService({
     }
   }
 
-  async function getSummary({ refresh = false } = {}) {
-    const { source, generatedAt, products } = await loadProducts({ refresh });
+  async function getSummary({ refresh = false, storeContext = null } = {}) {
+    const { source, generatedAt, products } = await loadProducts({
+      refresh,
+      storeContext,
+    });
     const reports = products.map((product) => evaluateProductSeo(product));
     return buildSeoSummary(reports, { source, generatedAt });
   }
 
-  async function listProductsSeo({ filters, page, limit, refresh = false }) {
-    const { source, generatedAt, products } = await loadProducts({ refresh });
+  async function listProductsSeo({
+    filters,
+    page,
+    limit,
+    refresh = false,
+    storeContext = null,
+  }) {
+    const { source, generatedAt, products } = await loadProducts({
+      refresh,
+      storeContext,
+    });
     const reports = products.map((product) => evaluateProductSeo(product));
     const { items, pagination } = filterSortPaginateReports(reports, {
       filters,
@@ -296,13 +355,19 @@ export function createProductCatalogService({
     };
   }
 
-  async function getProductSeoById(rawId, { refresh = false } = {}) {
+  async function getProductSeoById(
+    rawId,
+    { refresh = false, storeContext = null } = {}
+  ) {
     const targetId = String(rawId || "").trim();
     if (!targetId) {
       throw new AppError(400, "BAD_REQUEST", "Product id is required.");
     }
 
-    const { source, generatedAt, products } = await loadProducts({ refresh });
+    const { source, generatedAt, products } = await loadProducts({
+      refresh,
+      storeContext,
+    });
     const product = products.find(
       (item) => item.id === targetId || item.shopifyId === targetId
     );
@@ -382,7 +447,12 @@ export function createProductCatalogService({
   async function updateProductSeo(
     rawId,
     rawBody,
-    { refresh = false, skipScopeCheck = false, useThrottleBackoff = false } = {}
+    {
+      refresh = false,
+      skipScopeCheck = false,
+      useThrottleBackoff = false,
+      storeContext = null,
+    } = {}
   ) {
     const targetId = String(rawId || "").trim();
     if (!targetId) {
@@ -438,7 +508,7 @@ export function createProductCatalogService({
 
     // Verify ALL required scopes BEFORE mutating anything
     if (!skipScopeCheck) {
-      const access = await getAccessInfo({ refresh });
+      const access = await getAccessInfo({ refresh, storeContext });
       const missingScopes = [];
       if (hasProductFields && !access.canWriteProducts) {
         missingScopes.push("write_products");
@@ -459,7 +529,8 @@ export function createProductCatalogService({
       }
     }
 
-    const { products } = await loadProducts({ refresh: false });
+    const state = getStoreState(storeContext);
+    const { products } = await loadProducts({ refresh: false, storeContext });
     const existingIdx = products.findIndex(
       (item) => item.id === targetId || item.shopifyId === targetId
     );
@@ -486,7 +557,7 @@ export function createProductCatalogService({
     if (hasProductFields) {
       const shopifyResult = await runWithThrottleBackoff(
         () =>
-          client.updateProductSeo({
+          state.client.updateProductSeo({
             shopifyId: existing.shopifyId,
             ...(patch.title !== undefined ? { title: patch.title } : {}),
             ...(patch.descriptionHtml !== undefined
@@ -510,10 +581,10 @@ export function createProductCatalogService({
       productUpdated = true;
 
       // Persist product field updates into cache immediately even if image step later fails
-      if (Array.isArray(cache.products)) {
-        const nextProducts = [...cache.products];
+      if (Array.isArray(state.cache.products)) {
+        const nextProducts = [...state.cache.products];
         nextProducts[existingIdx] = updatedProduct;
-        cache = {
+        state.cache = {
           products: nextProducts,
           fetchedAtMs: nowFn().getTime(),
           generatedAt: updatedAt,
@@ -525,7 +596,7 @@ export function createProductCatalogService({
       try {
         const updatedFiles = await runWithThrottleBackoff(
           () =>
-            client.updateImageAltTexts({
+            state.client.updateImageAltTexts({
               updates: resolvedImages.map((u) => ({
                 mediaId: u.mediaId,
                 altText: u.altText,
@@ -546,10 +617,10 @@ export function createProductCatalogService({
         updatedAt = nowFn().toISOString();
         updatedProduct.updatedAt = updatedAt;
 
-        if (Array.isArray(cache.products)) {
-          const nextProducts = [...cache.products];
+        if (Array.isArray(state.cache.products)) {
+          const nextProducts = [...state.cache.products];
           nextProducts[existingIdx] = updatedProduct;
-          cache = {
+          state.cache = {
             products: nextProducts,
             fetchedAtMs: nowFn().getTime(),
             generatedAt: updatedAt,
@@ -589,7 +660,10 @@ export function createProductCatalogService({
    * @param {unknown} rawBody
    * @param {{refresh?: boolean}} [options]
    */
-  async function bulkUpdateProductSeo(rawBody, { refresh = false } = {}) {
+  async function bulkUpdateProductSeo(
+    rawBody,
+    { refresh = false, storeContext = null } = {}
+  ) {
     if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
       throw new AppError(
         400,
@@ -641,7 +715,7 @@ export function createProductCatalogService({
       );
 
       if (needsProductWrite || needsFileWrite) {
-        const access = await getAccessInfo({ refresh });
+        const access = await getAccessInfo({ refresh, storeContext });
         const missingScopes = [];
         if (needsProductWrite && !access.canWriteProducts) {
           missingScopes.push("write_products");
@@ -663,7 +737,7 @@ export function createProductCatalogService({
       }
 
       // Pre-load catalog once so the sequential batch reuses cache cleanly
-      await loadProducts({ refresh: false });
+      await loadProducts({ refresh: false, storeContext });
     }
 
     const results = [];
@@ -676,6 +750,7 @@ export function createProductCatalogService({
         const updated = await updateProductSeo(id, item, {
           skipScopeCheck: true,
           useThrottleBackoff: true,
+          storeContext,
         });
         succeeded += 1;
         results.push({

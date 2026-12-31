@@ -64,12 +64,18 @@ export function loadConfig(env = process.env) {
 
   const shopDomain = normalizeShopDomain(env.SHOPIFY_STORE_DOMAIN || "");
   const adminAccessToken = String(env.SHOPIFY_ADMIN_ACCESS_TOKEN || "").trim();
+  const apiKey = String(env.SHOPIFY_API_KEY || env.VITE_SHOPIFY_API_KEY || "").trim();
+  const apiSecret = String(env.SHOPIFY_API_SECRET || "").trim();
   const apiVersion = String(env.SHOPIFY_API_VERSION || "2025-01").trim();
 
   const hasDomain = shopDomain.length > 0;
   const hasToken = adminAccessToken.length > 0;
-  const shopifyConfigured = hasDomain && hasToken;
-  const shopifyPartial = (hasDomain && !hasToken) || (!hasDomain && hasToken);
+  const singleStoreConfigured = hasDomain && hasToken;
+  const multiStoreConfigured = apiKey.length > 0 && apiSecret.length > 0;
+  const shopifyConfigured = multiStoreConfigured || singleStoreConfigured;
+  const shopifyPartial =
+    !multiStoreConfigured &&
+    ((hasDomain && !hasToken) || (!hasDomain && hasToken));
 
   return {
     service: "shopify-seo-compatibility-backend",
@@ -79,10 +85,14 @@ export function loadConfig(env = process.env) {
     cacheTtlMs: Number.isFinite(cacheTtlMs) && cacheTtlMs >= 0 ? cacheTtlMs : 60000,
     mode: shopifyConfigured ? "shopify" : "mock",
     shopifyConfigured,
+    multiStoreConfigured,
+    singleStoreConfigured,
     shopifyPartial,
     shopify: {
       storeDomain: shopDomain,
       adminAccessToken,
+      apiKey,
+      apiSecret,
       apiVersion: apiVersion || "2025-01",
       maxProducts:
         Number.isFinite(shopifyMaxProducts) && shopifyMaxProducts > 0

@@ -4,6 +4,10 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { AppError } from "./errors.js";
 import { parseListQuery } from "./seo/scorer.js";
+import {
+  createTokenExchangeClient,
+  verifyShopifySessionToken,
+} from "./shopify/sessionToken.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_STATIC_DIR = path.resolve(__dirname, "../../frontend/dist");
@@ -80,9 +84,57 @@ export function createApp({
   config,
   catalogService,
   staticDir = DEFAULT_STATIC_DIR,
+  tokenExchangeClient = null,
 }) {
   const app = express();
   app.disable("x-powered-by");
+
+  const exchangeClient =
+    tokenExchangeClient ||
+    (config.multiStoreConfigured
+      ? createTokenExchangeClient({
+          apiKey: config.shopify.apiKey,
+          apiSecret: config.shopify.apiSecret,
+        })
+      : null);
+
+  async function resolveRequestStoreContext(req, { optional = false } = {}) {
+    if (catalogService.mode !== "shopify") {
+      return null;
+    }
+
+    const authHeader = String(req.get("authorization") || "").trim();
+    const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (bearerMatch?.[1]) {
+      if (!config.multiStoreConfigured || !exchangeClient) {
+        return null;
+      }
+      const sessionToken = bearerMatch[1].trim();
+      const { shopDomain } = verifyShopifySessionToken(sessionToken, {
+        apiKey: config.shopify.apiKey,
+        apiSecret: config.shopify.apiSecret,
+      });
+      const adminAccessToken = await exchangeClient.getAccessToken({
+        shopDomain,
+        sessionToken,
+      });
+      return { storeDomain: shopDomain, adminAccessToken };
+    }
+
+    if (config.singleStoreConfigured || !config.multiStoreConfigured) {
+      return null;
+    }
+
+    if (optional) {
+      return null;
+    }
+
+    throw new AppError(
+      401,
+      "UNAUTHORIZED",
+      "Shopify session token is required. Open OptiProduct from Shopify Admin."
+    );
+  }
 
   // Security & CORS headers on ALL responses (HTML, static assets, and API)
   app.use((req, res, next) => {
@@ -98,7 +150,7 @@ export function createApp({
       res.setHeader("Vary", "Origin");
     }
     res.setHeader("Access-Control-Allow-Methods", "GET, PATCH, POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization");
 
     if (req.method === "OPTIONS") {
       res.status(204).end();
@@ -111,24 +163,46 @@ export function createApp({
 
   app.get("/api/health", async (req, res, next) => {
     try {
+      const storeContext = await resolveRequestStoreContext(req, {
+        optional: true,
+      });
       const storeDomain =
         catalogService.mode === "shopify"
-          ? config.shopify?.storeDomain || config.shopifyStoreDomain || null
+          ? storeContext?.storeDomain ||
+            config.shopify?.storeDomain ||
+            config.shopifyStoreDomain ||
+            null
           : null;
-      const access =
-        typeof catalogService.getAccessInfo === "function"
-          ? await catalogService.getAccessInfo({
-              refresh: shouldRefresh(req.query),
-              allowFallback: true,
-            })
-          : {
-              grantedScopes:
-                catalogService.mode === "mock"
-                  ? ["read_products", "write_products", "write_files"]
-                  : [],
-              canWriteProducts: catalogService.mode === "mock",
-              canWriteFiles: catalogService.mode === "mock",
-            };
+
+      let access;
+      if (
+        catalogService.mode === "shopify" &&
+        !storeContext &&
+        config.multiStoreConfigured &&
+        !config.singleStoreConfigured
+      ) {
+        access = {
+          grantedScopes: [],
+          canWriteProducts: true,
+          canWriteFiles: true,
+        };
+      } else {
+        access =
+          typeof catalogService.getAccessInfo === "function"
+            ? await catalogService.getAccessInfo({
+                refresh: shouldRefresh(req.query),
+                allowFallback: true,
+                storeContext,
+              })
+            : {
+                grantedScopes:
+                  catalogService.mode === "mock"
+                    ? ["read_products", "write_products", "write_files"]
+                    : [],
+                canWriteProducts: catalogService.mode === "mock",
+                canWriteFiles: catalogService.mode === "mock",
+              };
+      }
 
       res.json({
         status: "ok",
@@ -136,6 +210,7 @@ export function createApp({
         version: config.version,
         mode: catalogService.mode,
         shopifyConfigured: Boolean(config.shopifyConfigured),
+        multiStore: Boolean(config.multiStoreConfigured),
         storeDomain,
         canWriteProducts: Boolean(access.canWriteProducts),
         canWriteFiles: Boolean(access.canWriteFiles),
@@ -151,8 +226,10 @@ export function createApp({
 
   app.get("/api/seo/summary", async (req, res, next) => {
     try {
+      const storeContext = await resolveRequestStoreContext(req);
       const summary = await catalogService.getSummary({
         refresh: shouldRefresh(req.query),
+        storeContext,
       });
       res.json(summary);
     } catch (err) {
@@ -162,6 +239,7 @@ export function createApp({
 
   app.get("/api/products/seo", async (req, res, next) => {
     try {
+      const storeContext = await resolveRequestStoreContext(req);
       const parsed = parseListQuery(req.query);
       if (parsed.error) {
         throw new AppError(400, "BAD_REQUEST", parsed.error);
@@ -171,6 +249,7 @@ export function createApp({
         page: parsed.page,
         limit: parsed.limit,
         refresh: shouldRefresh(req.query),
+        storeContext,
       });
       res.json(result);
     } catch (err) {
@@ -180,8 +259,10 @@ export function createApp({
 
   app.post("/api/products/seo/bulk-update", async (req, res, next) => {
     try {
+      const storeContext = await resolveRequestStoreContext(req);
       const result = await catalogService.bulkUpdateProductSeo(req.body, {
         refresh: shouldRefresh(req.query),
+        storeContext,
       });
       res.json(result);
     } catch (err) {
@@ -191,8 +272,10 @@ export function createApp({
 
   app.get("/api/products/:id/seo", async (req, res, next) => {
     try {
+      const storeContext = await resolveRequestStoreContext(req);
       const detail = await catalogService.getProductSeoById(req.params.id, {
         refresh: shouldRefresh(req.query),
+        storeContext,
       });
       res.json(detail);
     } catch (err) {
@@ -202,10 +285,11 @@ export function createApp({
 
   app.patch("/api/products/:id/seo", async (req, res, next) => {
     try {
+      const storeContext = await resolveRequestStoreContext(req);
       const updated = await catalogService.updateProductSeo(
         req.params.id,
         req.body,
-        { refresh: shouldRefresh(req.query) }
+        { refresh: shouldRefresh(req.query), storeContext }
       );
       res.json(updated);
     } catch (err) {

@@ -7,7 +7,7 @@ const config = loadConfig();
 
 if (config.shopifyPartial) {
   console.warn(
-    "[warn] Partial Shopify configuration detected. Set both SHOPIFY_STORE_DOMAIN and SHOPIFY_ADMIN_ACCESS_TOKEN to enable live mode. Falling back to mock mode."
+    "[warn] Partial Shopify configuration detected. Set SHOPIFY_API_KEY + SHOPIFY_API_SECRET (multi-store) or SHOPIFY_STORE_DOMAIN + SHOPIFY_ADMIN_ACCESS_TOKEN (single-store) to enable live mode. Falling back to mock mode."
   );
 }
 

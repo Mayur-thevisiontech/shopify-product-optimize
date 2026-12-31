@@ -14,7 +14,7 @@ services:
       - key: SHOPIFY_API_VERSION
         value: "2025-01"
       - key: SHOPIFY_MAX_PRODUCTS
-        value: "250"
+        value: "0"
       - key: CACHE_TTL_MS
         value: "60000"
       - key: VITE_SHOPIFY_API_KEY

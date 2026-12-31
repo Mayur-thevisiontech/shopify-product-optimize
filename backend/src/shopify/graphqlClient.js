@@ -164,7 +164,7 @@ export function normalizeShopifyProduct(node) {
  * @param {string} options.storeDomain
  * @param {string} options.adminAccessToken
  * @param {string} [options.apiVersion="2025-01"]
- * @param {number} [options.maxProducts=250]
+ * @param {number} [options.maxProducts=0] 0 or omitted = fetch all products
  * @param {number} [options.pageSize=50]
  * @param {number} [options.timeoutMs=15000]
  * @param {number} [options.scopeCacheTtlMs=60000]
@@ -175,7 +175,7 @@ export function createShopifyGraphqlClient({
   storeDomain,
   adminAccessToken,
   apiVersion = "2025-01",
-  maxProducts = 250,
+  maxProducts = 0,
   pageSize = 50,
   timeoutMs = 15000,
   scopeCacheTtlMs = 60000,
@@ -277,10 +277,12 @@ export function createShopifyGraphqlClient({
     const products = [];
     let cursor = null;
     let hasNextPage = true;
+    const hasLimit = Number.isFinite(maxProducts) && maxProducts > 0;
 
-    while (hasNextPage && products.length < maxProducts) {
-      const remaining = maxProducts - products.length;
-      const first = Math.min(pageSize, remaining);
+    while (hasNextPage && (!hasLimit || products.length < maxProducts)) {
+      const first = hasLimit
+        ? Math.min(pageSize, maxProducts - products.length)
+        : pageSize;
 
       const data = await executeGraphql(PRODUCTS_QUERY, {
         first,

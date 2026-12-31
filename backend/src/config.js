@@ -60,7 +60,15 @@ export function normalizeShopDomain(domain) {
 export function loadConfig(env = process.env) {
   const port = Number.parseInt(env.PORT || "4000", 10);
   const cacheTtlMs = Number.parseInt(env.CACHE_TTL_MS || "60000", 10);
-  const shopifyMaxProducts = Number.parseInt(env.SHOPIFY_MAX_PRODUCTS || "250", 10);
+  const rawMaxProducts = String(env.SHOPIFY_MAX_PRODUCTS || "").trim().toLowerCase();
+  const parsedMaxProducts =
+    !rawMaxProducts || rawMaxProducts === "all" || rawMaxProducts === "0"
+      ? 0
+      : Number.parseInt(rawMaxProducts, 10);
+  const shopifyMaxProducts =
+    Number.isFinite(parsedMaxProducts) && parsedMaxProducts > 0
+      ? parsedMaxProducts
+      : 0;
 
   const shopDomain = normalizeShopDomain(env.SHOPIFY_STORE_DOMAIN || "");
   const adminAccessToken = String(env.SHOPIFY_ADMIN_ACCESS_TOKEN || "").trim();
@@ -94,10 +102,7 @@ export function loadConfig(env = process.env) {
       apiKey,
       apiSecret,
       apiVersion: apiVersion || "2025-01",
-      maxProducts:
-        Number.isFinite(shopifyMaxProducts) && shopifyMaxProducts > 0
-          ? shopifyMaxProducts
-          : 250,
+      maxProducts: shopifyMaxProducts,
     },
   };
 }

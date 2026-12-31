@@ -203,7 +203,7 @@ export async function fetchSeoAudit({ refresh = false } = {}) {
     ]);
 
     const rawItems = Array.isArray(firstPage?.items) ? [...firstPage.items] : [];
-    const totalPages = Math.min(firstPage?.pagination?.totalPages || 1, 5);
+    const totalPages = Math.max(firstPage?.pagination?.totalPages || 1, 1);
 
     if (totalPages > 1) {
       const restPages = await Promise.all(

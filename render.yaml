@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: optiproduct
+    runtime: node
+    plan: free
+    buildCommand: npm install --prefix backend && npm install --prefix frontend && npm run build --prefix frontend
+    startCommand: npm start --prefix backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      - key: SHOPIFY_API_VERSION
+        value: "2025-01"
+      - key: SHOPIFY_MAX_PRODUCTS
+        value: "250"
+      - key: CACHE_TTL_MS
+        value: "60000"
+      - key: VITE_SHOPIFY_API_KEY
+        value: "08edd74c3cf3daf5600000850f24eadc"
+      - key: SHOPIFY_STORE_DOMAIN
+        sync: false
+      - key: SHOPIFY_ADMIN_ACCESS_TOKEN
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false

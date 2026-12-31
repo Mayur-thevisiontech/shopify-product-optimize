@@ -1,0 +1,6 @@
+name = "optiproduct"
+roles = ["frontend", "backend"]
+
+[commands]
+predev = "npm --prefix frontend run build"
+dev = "npm --prefix backend start"

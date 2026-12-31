@@ -1,0 +1,24 @@
+# Shopify CLI configuration for OptiProduct (public metadata only — zero secrets)
+# Docs: https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "08edd74c3cf3daf5600000850f24eadc"
+name = "OptiProduct"
+application_url = "https://shopify.dev/apps/default-app-home"
+embedded = true
+
+[build]
+automatically_update_urls_on_dev = true
+include_config_on_deploy = true
+dev_store_url = "design-test-amar-joshi.myshopify.com"
+
+[access_scopes]
+# Read + write product title/description SEO + image alt text via fileUpdate
+scopes = "read_products,write_products,write_files"
+
+[auth]
+redirect_urls = [
+  "https://shopify.dev/apps/default-app-home/api/auth"
+]
+
+[webhooks]
+api_version = "2025-01"

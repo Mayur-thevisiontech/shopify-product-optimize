@@ -1,0 +1,12 @@
+{
+  "name": "optiproduct-shopify-app",
+  "private": true,
+  "version": "1.0.0",
+  "packageManager": "npm@11.19.0",
+  "scripts": {
+    "build:frontend": "npm --prefix frontend run build",
+    "start:backend": "npm --prefix backend start",
+    "test:backend": "npm --prefix backend test",
+    "dev": "shopify app dev --store design-test-amar-joshi.myshopify.com --skip-dependencies-installation"
+  }
+}

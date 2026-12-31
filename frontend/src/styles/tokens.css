@@ -1,0 +1,90 @@
+:root {
+  /* Shopify Admin / Polaris-calibrated palette */
+  --color-topbar: #1a1a1a;
+  --color-topbar-surface: #2a2a2a;
+  --color-topbar-border: #363636;
+  --color-topbar-text: #f5f5f5;
+  --color-topbar-muted: #b5b5b5;
+
+  --color-canvas: #f1f1f1;
+  --color-surface: #ffffff;
+  --color-surface-subdued: #f7f7f7;
+  --color-surface-hover: #f9faf9;
+  --color-surface-selected: #f2f7f5;
+
+  --color-border: #e3e3e3;
+  --color-border-strong: #c9cccf;
+  --color-border-subdued: #ebebeb;
+
+  --color-ink: #303030;
+  --color-ink-strong: #1a1a1a;
+  --color-ink-secondary: #5c5c5c;
+  --color-ink-muted: #696969;
+
+  /* Actions */
+  --color-action-primary: #303030;
+  --color-action-primary-hover: #1f1f1f;
+  --color-action-primary-text: #ffffff;
+  --color-accent-brand: #008060;
+  --color-accent-brand-hover: #006e52;
+  --color-focus: #005bd3;
+
+  /* Semantic SEO states (all foregrounds >= 4.5:1 against their bg) */
+  --color-pass-ink: #0c5132;
+  --color-pass-bg: #d9fce8;
+  --color-pass-border: #a6ebc3;
+  --color-pass-bar: #047b5d;
+
+  --color-warn-ink: #5c4000;
+  --color-warn-bg: #fff2cc;
+  --color-warn-border: #ebd082;
+  --color-warn-bar: #c28e00;
+
+  --color-fail-ink: #8e0b21;
+  --color-fail-bg: #fee9ec;
+  --color-fail-border: #f3bfc8;
+  --color-fail-bar: #c70a24;
+
+  --color-info-ink: #003e8f;
+  --color-info-bg: #ebf3ff;
+  --color-info-border: #b8d4ff;
+  --color-info-bar: #005bd3;
+
+  /* Typography — single cohesive UI family, fixed rem scale */
+  --font-sans: -apple-system, BlinkMacSystemFont, "San Francisco", "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --text-xs: 0.75rem;     /* 12px */
+  --text-sm: 0.8125rem;   /* 13px */
+  --text-base: 0.875rem;  /* 14px */
+  --text-md: 0.9375rem;   /* 15px */
+  --text-lg: 1.125rem;    /* 18px */
+  --text-xl: 1.25rem;     /* 20px */
+  --text-kpi: 1.625rem;   /* 26px */
+
+  /* Spacing rhythm */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Radii & elevation (offset + soft blur only) */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 9999px;
+
+  --shadow-sheet: 0 1px 2px rgba(0, 0, 0, 0.05), 0 0 0 1px rgba(0, 0, 0, 0.03);
+  --shadow-control: 0 1px 1px rgba(0, 0, 0, 0.04);
+  --shadow-drawer: -8px 0 32px rgba(0, 0, 0, 0.14), -1px 0 0 rgba(0, 0, 0, 0.06);
+  --shadow-toast: 0 8px 24px rgba(0, 0, 0, 0.18);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 150ms;
+  --duration-base: 220ms;
+}

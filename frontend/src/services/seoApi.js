@@ -8,7 +8,7 @@ const FORCE_MOCK = String(import.meta.env.VITE_USE_MOCK_DATA || '').toLowerCase(
 /**
  * Fetch JSON with timeout and structured API error metadata.
  */
-async function requestJson(path, options = {}, timeoutMs = 15000) {
+async function requestJson(path, options = {}, timeoutMs = 60000) {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -198,8 +198,12 @@ export async function fetchSeoAudit({ refresh = false } = {}) {
   try {
     const refreshParam = refresh ? '&refresh=true' : '';
     const [firstPage, healthData] = await Promise.all([
-      requestJson(`/api/products/seo?limit=100&page=1&sort=score_asc${refreshParam}`),
-      requestJson('/api/health').catch(() => null),
+      requestJson(
+        `/api/products/seo?limit=100&page=1&sort=score_asc${refreshParam}`,
+        {},
+        120000
+      ),
+      requestJson('/api/health', {}, 60000).catch(() => null),
     ]);
 
     const rawItems = Array.isArray(firstPage?.items) ? [...firstPage.items] : [];

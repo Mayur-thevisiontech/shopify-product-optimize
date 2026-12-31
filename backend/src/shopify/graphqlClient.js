@@ -177,7 +177,7 @@ export function createShopifyGraphqlClient({
   apiVersion = "2025-01",
   maxProducts = 0,
   pageSize = 50,
-  timeoutMs = 15000,
+  timeoutMs = 30000,
   scopeCacheTtlMs = 60000,
   fetchImpl = globalThis.fetch,
   nowMsFn = Date.now,

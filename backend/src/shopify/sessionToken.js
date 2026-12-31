@@ -232,6 +232,20 @@ export function createTokenExchangeClient({
       );
     }
 
+    if (typeof data?.scope === "string") {
+      const granted = data.scope
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!granted.includes("read_products")) {
+        throw new AppError(
+          403,
+          "MISSING_SCOPE",
+          `Shopify token for ${cleanDomain} is missing 'read_products' (granted: ${granted.join(", ") || "none"}). Release scopes in Shopify Dev Dashboard and reinstall the app.`
+        );
+      }
+    }
+
     const expiresInSec = Number(data?.expires_in);
     const expiresAtMs =
       Number.isFinite(expiresInSec) && expiresInSec > 0

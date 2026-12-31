@@ -233,11 +233,20 @@ export function createShopifyGraphqlClient({
     }
 
     if (!response.ok) {
+      let detail = "";
+      try {
+        const rawErr = (await response.text()).trim();
+        if (rawErr) {
+          detail = rawErr.slice(0, 300);
+        }
+      } catch {
+        // Ignore unreadable error body
+      }
       throw new AppError(
         502,
         "SHOPIFY_API_ERROR",
-        `Shopify Admin GraphQL API responded with HTTP ${response.status}.`,
-        { status: response.status }
+        `Shopify Admin GraphQL API responded with HTTP ${response.status}${detail ? `: ${detail}` : "."}`,
+        { status: response.status, detail }
       );
     }
 

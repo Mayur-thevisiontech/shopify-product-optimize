@@ -8,6 +8,7 @@ import {
   IndexFilters,
   IndexTable,
   InlineStack,
+  Pagination,
   ProgressBar,
   SkeletonBodyText,
   Text,
@@ -38,6 +39,7 @@ const PROGRESS_TONE = {
 };
 
 const STATUS_TABS = ['all', 'fail', 'warning', 'pass'];
+const PAGE_SIZE = 50;
 
 export function ProductIndexTable({
   products,
@@ -66,11 +68,23 @@ export function ProductIndexTable({
   const [selectedTab, setSelectedTab] = useState(() =>
     Math.max(0, STATUS_TABS.indexOf(statusFilter))
   );
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     const idx = STATUS_TABS.indexOf(statusFilter);
     if (idx >= 0 && idx !== selectedTab) setSelectedTab(idx);
   }, [statusFilter, selectedTab]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [statusFilter, searchQuery, issueFilter, vendorFilter, productStatusFilter, sortSelected]);
+
+  const totalPages = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * PAGE_SIZE;
+  const paginatedProducts = products.slice(startIndex, startIndex + PAGE_SIZE);
+  const rangeStart = products.length === 0 ? 0 : startIndex + 1;
+  const rangeEnd = Math.min(startIndex + PAGE_SIZE, products.length);
 
   const resourceName = { singular: 'product', plural: 'products' };
   const {
@@ -78,7 +92,7 @@ export function ProductIndexTable({
     allResourcesSelected,
     handleSelectionChange,
     clearSelection,
-  } = useIndexResourceState(products);
+  } = useIndexResourceState(paginatedProducts);
 
   const tabs = [
     {
@@ -222,7 +236,7 @@ export function ProductIndexTable({
     clearSelection();
   }, [clearSelection, onResetFilters]);
 
-  const rowMarkup = products.map((product, index) => {
+  const rowMarkup = paginatedProducts.map((product, index) => {
     const titleCheck = product.checks.title;
     const descCheck = product.checks.description;
     const imgCheck = product.checks.images;
@@ -402,11 +416,22 @@ export function ProductIndexTable({
           <div className="seo-desktop-table">
             <IndexTable
               resourceName={resourceName}
-              itemCount={products.length}
+              itemCount={paginatedProducts.length}
               selectedItemsCount={allResourcesSelected ? 'All' : selectedResources.length}
               onSelectionChange={handleSelectionChange}
               promotedBulkActions={promotedBulkActions}
               emptyState={emptyStateMarkup}
+              pagination={
+                products.length > PAGE_SIZE
+                  ? {
+                      hasPrevious: safePage > 1,
+                      hasNext: safePage < totalPages,
+                      onPrevious: () => setCurrentPage((p) => Math.max(1, p - 1)),
+                      onNext: () => setCurrentPage((p) => Math.min(totalPages, p + 1)),
+                      label: `${rangeStart}–${rangeEnd} of ${products.length} products`,
+                    }
+                  : undefined
+              }
               headings={[
                 { title: 'Product' },
                 { title: 'SEO score' },
@@ -422,10 +447,11 @@ export function ProductIndexTable({
 
           {/* Mobile responsive card list */}
           <div className="seo-mobile-list">
-            {products.length === 0 ? (
+            {paginatedProducts.length === 0 ? (
               <div style={{ padding: '32px 16px' }}>{emptyStateMarkup}</div>
             ) : (
-              products.map((product) => {
+              <>
+                {paginatedProducts.map((product) => {
                 const firstImg = product.checks.images.items[0];
                 return (
                   <button
@@ -512,7 +538,19 @@ export function ProductIndexTable({
                     </div>
                   </button>
                 );
-              })
+              })}
+                {totalPages > 1 && (
+                  <div style={{ padding: '12px 16px', display: 'flex', justifyContent: 'center' }}>
+                    <Pagination
+                      hasPrevious={safePage > 1}
+                      hasNext={safePage < totalPages}
+                      onPrevious={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      onNext={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      label={`${rangeStart}–${rangeEnd} of ${products.length}`}
+                    />
+                  </div>
+                )}
+              </>
             )}
           </div>
         </>

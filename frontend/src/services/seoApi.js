@@ -261,12 +261,15 @@ export async function fetchSeoAudit({ refresh = false } = {}) {
       fallbackReason: null,
     };
   } catch (err) {
+    let fallbackReason = 'Backend API is not running yet. Showing local demo catalog.';
+    if (err?.name === 'AbortError') {
+      fallbackReason = 'Backend API timed out. Showing local demo catalog.';
+    } else if (err?.status) {
+      fallbackReason = `${err.message} (HTTP ${err.status}). Showing local demo catalog.`;
+    }
     return {
       ...buildLocalDemoPayload(),
-      fallbackReason:
-        err?.name === 'AbortError'
-          ? 'Backend API timed out. Showing local demo catalog.'
-          : 'Backend API is not running yet. Showing local demo catalog.',
+      fallbackReason,
     };
   }
 }

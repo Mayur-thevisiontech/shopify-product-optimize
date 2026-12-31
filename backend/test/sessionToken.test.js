@@ -95,14 +95,16 @@ describe("Multi-store App Bridge session token & token exchange", () => {
 
   it("exchanges and caches offline access tokens per store", async () => {
     let fetchCalls = 0;
+    let lastBody = "";
     const exchangeClient = createTokenExchangeClient({
       apiKey,
       apiSecret,
-      fetchImpl: async (url) => {
+      fetchImpl: async (url, init) => {
         fetchCalls += 1;
+        lastBody = String(init?.body || "");
         const host = new URL(url).hostname;
         return new Response(
-          JSON.stringify({ access_token: `shpat_for_${host}` }),
+          JSON.stringify({ access_token: `shpat_for_${host}`, expires_in: 3600 }),
           { status: 200, headers: { "Content-Type": "application/json" } }
         );
       },
@@ -125,6 +127,7 @@ describe("Multi-store App Bridge session token & token exchange", () => {
     assert.equal(tokenA2, tokenA1);
     assert.equal(tokenB, "shpat_for_design-test-amar-joshi.myshopify.com");
     assert.equal(fetchCalls, 2);
+    assert.match(lastBody, /expiring=1/);
   });
 
   it("routes /api/health and /api/products/seo per store in multi-store mode", async () => {
